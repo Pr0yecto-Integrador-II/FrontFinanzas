@@ -41,6 +41,16 @@ describe('validateTx (HU04)', () => {
     expect(validateTx({ ...ok, amountMinor: null }, 'cat', today).amount).toBe('Ingresa un monto mayor que 0');
   });
 
+  it('número que no cabe en un entero seguro: "El monto es demasiado grande"', () => {
+    const v = { ...ok, amountMinor: null, amountTooLarge: true };
+    expect(validateTx(v, 'cat', today).amount).toBe('El monto es demasiado grande');
+  });
+
+  it('monto vacío sigue pidiendo "mayor que 0" aunque no sea demasiado grande', () => {
+    const v = { ...ok, amountMinor: null, amountTooLarge: false };
+    expect(validateTx(v, 'cat', today).amount).toBe('Ingresa un monto mayor que 0');
+  });
+
   it('fecha futura: "La fecha no puede ser futura"', () => {
     expect(validateTx({ ...ok, occurredOn: '2026-10-13' }, 'cat', today).date).toBe('La fecha no puede ser futura');
   });

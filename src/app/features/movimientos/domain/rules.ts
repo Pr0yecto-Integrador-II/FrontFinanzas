@@ -38,6 +38,11 @@ export const TAG_ERROR_TEXT: Record<TagError, string> = {
 
 export interface TxFormValue {
   amountMinor: number | null;
+  /**
+   * El campo tiene dígitos pero el número no cabe en un entero seguro (`parseMoney` da
+   * `null`): se avisa que es demasiado grande en vez de pedir "mayor que 0".
+   */
+  amountTooLarge?: boolean;
   occurredOn: string;
   description: string;
   note: string;
@@ -58,7 +63,9 @@ export function validateTx(
   today: string,
 ): TxFormErrors {
   const errors: TxFormErrors = {};
-  if (v.amountMinor === null || v.amountMinor <= 0) {
+  if (v.amountMinor === null && v.amountTooLarge) {
+    errors.amount = 'El monto es demasiado grande';
+  } else if (v.amountMinor === null || v.amountMinor <= 0) {
     errors.amount = 'Ingresa un monto mayor que 0';
   } else if (v.amountMinor > MAX_AMOUNT_MINOR) {
     errors.amount = 'El monto es demasiado grande';
