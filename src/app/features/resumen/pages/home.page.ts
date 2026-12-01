@@ -3,18 +3,38 @@ import { DecimalPipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Clock } from '../../../core/clock';
 import { Transaction } from '../../../core/models';
-import { addDays, addMonths, monthEnd, monthLabel, monthOf, monthStart } from '../../../core/dates';
+import {
+  addDays,
+  addMonths,
+  monthEnd,
+  monthLabel,
+  monthName,
+  monthOf,
+  monthStart,
+} from '../../../core/dates';
 import { CategoryBadge } from '../../../shared/category-badge';
 import { EmptyState } from '../../../shared/empty-state';
 import { MonthSwitcher } from '../../../shared/month-switcher';
 import { MoneyPipe } from '../../../shared/money.pipe';
 import { CategoryRepo } from '../../categorias/data/category.repo';
 import { TxRow } from '../../movimientos/components/tx-row';
+import { FiltersState } from '../../movimientos/data/filters.state';
 import { TransactionRepo } from '../../movimientos/data/transaction.repo';
+import { BudgetGlance } from '../../presupuestos/components/budget-glance';
+import { BudgetRepo } from '../../presupuestos/data/budget.repo';
+import { budgetOverview } from '../../presupuestos/domain/budget';
 import { PendingList } from '../../recurrentes/components/pending-list';
 import { RuleRepo } from '../../recurrentes/data/rule.repo';
 import { occurrencesBetween } from '../../recurrentes/domain/recurrence';
-import { monthTotals, pendingTotals, topCategories, variation } from '../domain/summary';
+import { QuickActions } from '../components/quick-actions';
+import {
+  monthTotals,
+  pendingTotals,
+  recentOfMonth,
+  topCategories,
+  variation,
+  variationView,
+} from '../domain/summary';
 
 @Component({
   selector: 'app-home-page',
@@ -28,6 +48,8 @@ import { monthTotals, pendingTotals, topCategories, variation } from '../domain/
     EmptyState,
     TxRow,
     PendingList,
+    BudgetGlance,
+    QuickActions,
   ],
   templateUrl: './home.page.html',
   styleUrl: './home.page.scss',
@@ -37,6 +59,8 @@ export class HomePage {
   private readonly txs = inject(TransactionRepo);
   private readonly cats = inject(CategoryRepo);
   private readonly rules = inject(RuleRepo);
+  private readonly budgets = inject(BudgetRepo);
+  private readonly filters = inject(FiltersState);
 
   protected readonly currentMonth = monthOf(this.clock.today());
   protected readonly month = signal(this.currentMonth);
@@ -46,12 +70,35 @@ export class HomePage {
   private readonly previous = computed(() =>
     monthTotals(this.txs.confirmed(), addMonths(this.month(), -1)),
   );
-  protected readonly expenseVar = computed(() =>
+  private readonly expenseVar = computed(() =>
     variation(this.totals().expense, this.previous().expense),
   );
-  protected readonly incomeVar = computed(() =>
+  private readonly incomeVar = computed(() =>
     variation(this.totals().income, this.previous().income),
   );
+
+  /** Nombre del mes anterior en minúsculas («noviembre») para los textos de variación. */
+  private readonly previousName = computed(() => monthName(addMonths(this.month(), -1)));
+
+  /** Ingresos y gastos del encabezado, cada uno con su variación ya redactada. */
+  protected readonly flows = computed(() => {
+    const { income, expense } = this.totals();
+    const prev = this.previousName();
+    return [
+      {
+        key: 'in',
+        label: 'Ingresos',
+        amount: income,
+        view: variationView(this.incomeVar(), 'income', prev),
+      },
+      {
+        key: 'out',
+        label: 'Gastos',
+        amount: expense,
+        view: variationView(this.expenseVar(), 'expense', prev),
+      },
+    ] as const;
+  });
 
   /** Participación de ingresos y gastos para la barra del encabezado. */
   protected readonly split = computed(() => {
@@ -88,7 +135,11 @@ export class HomePage {
     return { count, expense, income };
   });
 
-  protected readonly recent = computed(() => this.txs.confirmed().slice(0, 5));
+  protected readonly recent = computed(() => recentOfMonth(this.txs.confirmed(), this.month()));
+
+  protected readonly budgetSummary = computed(() =>
+    budgetOverview(this.budgets.active(), this.txs.confirmed(), this.month(), this.cats.expense()),
+  );
   protected readonly isEmpty = computed(() => this.txs.visible().length === 0);
 
   protected readonly catOf = (id: string) => this.cats.byId().get(id);
@@ -99,8 +150,8 @@ export class HomePage {
     void this.router.navigate(['/movimientos', t.id]);
   }
 
-  protected arrow(v: number | null): string {
-    if (v === null) return '—';
-    return `${v > 0 ? '+' : ''}${v} %`;
+  /** «Ver todos» abre el historial ya filtrado por el mes que se está viendo. */
+  protected showMonth(): void {
+    this.filters.showMonth(monthStart(this.month()));
   }
 }

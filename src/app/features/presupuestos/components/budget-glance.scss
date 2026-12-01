@@ -1,0 +1,122 @@
+:host {
+  display: block;
+  /* Texto más oscuro (claro) o más claro (oscuro) que --c-warn / --c-expense: ≥ 4,5:1 sobre fondo y sobre su tinte */
+  --warn-text: color-mix(in srgb, var(--c-warn) 65%, var(--c-ink));
+  --over-text-soft: color-mix(in srgb, var(--c-expense) 65%, var(--c-ink));
+}
+.glance {
+  height: 100%;
+  min-height: 220px;
+}
+.glance-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  background: var(--c-warn-soft);
+  color: var(--warn-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.alert.over {
+  background: var(--c-expense-soft);
+  color: var(--over-text-soft);
+}
+.alert .icon {
+  font-size: 20px;
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+.item + .item {
+  border-top: 1px solid var(--c-line);
+}
+.body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.name {
+  font-weight: 600;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.track {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--c-surface-2);
+  overflow: hidden;
+}
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+/* Verde < 80 %, amarillo 80–99 %, rojo ≥ 100 % */
+.fill.ok {
+  background: var(--c-income);
+}
+.fill.warn {
+  background: #e8a317;
+}
+.fill.over {
+  background: var(--c-expense);
+}
+.pct {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.pct.ok,
+.state.ok {
+  color: var(--c-income);
+}
+.pct.warn,
+.state.warn {
+  color: var(--warn-text);
+}
+.pct.over,
+.state.over,
+.over-text {
+  color: var(--c-expense);
+}
+.sub {
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  color: var(--c-muted);
+}
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+.state .icon {
+  font-size: 16px;
+}
+.over-text {
+  font-weight: 600;
+}
+.more {
+  margin: 8px 0 0;
+}

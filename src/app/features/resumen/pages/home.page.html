@@ -1,4 +1,4 @@
-<div class="page">
+<div class="page wide">
   <div class="page-head">
     <h1>Resumen</h1>
     <app-month-switcher [(month)]="month" />
@@ -23,18 +23,37 @@
       }
 
       <dl class="flows">
-        <div>
-          <dt><span class="dot in"></span>Ingresos</dt>
-          <dd class="num">{{ totals().income | money }}</dd>
-          <dd class="var">{{ arrow(incomeVar()) }} vs. mes anterior</dd>
-        </div>
-        <div>
-          <dt><span class="dot out"></span>Gastos</dt>
-          <dd class="num">{{ totals().expense | money }}</dd>
-          <dd class="var">{{ arrow(expenseVar()) }} vs. mes anterior</dd>
-        </div>
+        @for (f of flows(); track f.key) {
+          <div>
+            <dt><span class="dot" [class]="f.key"></span>{{ f.label }}</dt>
+            <dd class="num">{{ f.amount | money }}</dd>
+            <dd>
+              <span class="pill {{ f.view.tone }}">
+                @switch (f.view.direction) {
+                  @case ('up') {
+                    <span class="icon" aria-hidden="true">arrow_upward</span>
+                  }
+                  @case ('down') {
+                    <span class="icon" aria-hidden="true">arrow_downward</span>
+                  }
+                  @default {
+                    <span class="icon" aria-hidden="true">remove</span>
+                  }
+                }
+                {{ f.view.text }}
+                @if (f.view.tone === 'good') {
+                  <span class="sr-only">, buena señal</span>
+                } @else if (f.view.tone === 'bad') {
+                  <span class="sr-only">, mala señal</span>
+                }
+              </span>
+            </dd>
+          </div>
+        }
       </dl>
     </section>
+
+    <app-quick-actions class="quick" />
 
     <div class="stack">
       <app-pending-list />
@@ -99,10 +118,14 @@
       }
     </section>
 
+    <app-budget-glance class="budgets" [overview]="budgetSummary()" [monthName]="title()" />
+
     <section class="card recent" aria-labelledby="rec-title">
       <div class="recent-head">
-        <h2 id="rec-title">Últimos movimientos</h2>
-        <a routerLink="/movimientos">Ver todos</a>
+        <h2 id="rec-title">Últimos movimientos de {{ title() }}</h2>
+        @if (recent().length) {
+          <a routerLink="/movimientos" (click)="showMonth()">Ver todos</a>
+        }
       </div>
       @if (recent().length) {
         <ul class="list">
@@ -113,6 +136,10 @@
       } @else if (isEmpty()) {
         <app-empty-state icon="receipt_long" text="Aún no tienes movimientos. Registra tu primer gasto con el botón +">
           <a class="btn" routerLink="/movimientos/nuevo">Registrar gasto</a>
+        </app-empty-state>
+      } @else {
+        <app-empty-state icon="event_busy" text="No hay movimientos en {{ title() }}.">
+          <a class="btn soft" routerLink="/movimientos/nuevo">Registrar movimiento</a>
         </app-empty-state>
       }
     </section>

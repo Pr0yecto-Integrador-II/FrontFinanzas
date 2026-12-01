@@ -1,0 +1,90 @@
+<article
+  class="row"
+  [formGroup]="form"
+  [attr.aria-label]="'Borrador: ' + (form.controls.concept.value || 'sin concepto')"
+>
+  <p class="source hint">
+    Línea leída: <span class="src">{{ draft().sourceLine }}</span>
+  </p>
+
+  <div class="field">
+    <label [for]="'nb-concept-' + draft().lineIndex">Concepto</label>
+    <input
+      [id]="'nb-concept-' + draft().lineIndex"
+      class="input"
+      formControlName="concept"
+      maxlength="140"
+      autocomplete="off"
+      [class.invalid]="!!errors().description"
+      [attr.aria-invalid]="!!errors().description"
+    />
+    @if (errors().description) {
+      <span class="error-text">{{ errors().description }}</span>
+    }
+  </div>
+
+  <div class="two">
+    <div class="field">
+      <label [for]="'nb-amount-' + draft().lineIndex">Monto ({{ currencySymbol() }})</label>
+      <input
+        [id]="'nb-amount-' + draft().lineIndex"
+        class="input num"
+        formControlName="amount"
+        inputmode="decimal"
+        autocomplete="off"
+        [class.invalid]="!!errors().amount"
+        [attr.aria-invalid]="!!errors().amount"
+        [attr.aria-describedby]="errors().amount ? 'nb-amount-err-' + draft().lineIndex : null"
+      />
+      @if (errors().amount) {
+        <span class="error-text" [id]="'nb-amount-err-' + draft().lineIndex">{{
+          errors().amount
+        }}</span>
+      }
+    </div>
+
+    <div class="field">
+      <label [for]="'nb-date-' + draft().lineIndex">Fecha</label>
+      <input
+        [id]="'nb-date-' + draft().lineIndex"
+        type="date"
+        class="input"
+        formControlName="occurredOn"
+        [max]="today()"
+        [class.invalid]="!!errors().date"
+        [attr.aria-invalid]="!!errors().date"
+      />
+      @if (errors().date) {
+        <span class="error-text">{{ errors().date }}</span>
+      }
+    </div>
+  </div>
+
+  <div class="field">
+    <label [for]="'nb-cat-' + draft().lineIndex">Categoría</label>
+    <select
+      [id]="'nb-cat-' + draft().lineIndex"
+      class="select"
+      formControlName="categoryId"
+      [class.invalid]="attempted() && !!errors().category"
+      [attr.aria-invalid]="attempted() && !!errors().category"
+    >
+      <option value="">Elige una categoría</option>
+      @for (c of categories(); track c.id) {
+        <option [value]="c.id">{{ c.name }}</option>
+      }
+    </select>
+    @if (attempted() && errors().category) {
+      <span class="error-text">{{ errors().category }}</span>
+    }
+  </div>
+
+  <div class="actions">
+    <button type="button" class="btn ghost" [disabled]="busy()" (click)="skipped.emit()">
+      Omitir
+    </button>
+    <button type="button" class="btn" [disabled]="busy()" (click)="confirm()">
+      {{ busy() ? 'Guardando…' : 'Confirmar gasto' }}
+    </button>
+  </div>
+</article>

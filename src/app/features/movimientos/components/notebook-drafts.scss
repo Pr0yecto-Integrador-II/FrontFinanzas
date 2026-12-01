@@ -1,0 +1,47 @@
+:host {
+  display: block;
+  margin-bottom: 12px;
+}
+.photo-input {
+  display: none;
+}
+.btn.off {
+  opacity: 0.7;
+}
+.state {
+  min-height: 1.25rem;
+  margin: 6px 0 0;
+  color: var(--c-muted);
+  font-size: 0.875rem;
+}
+.results {
+  margin-top: 12px;
+}
+.results-title {
+  font-size: 1.1rem;
+  margin: 0 0 4px;
+}
+.results-title:focus {
+  outline: none;
+}
+.drafts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+.discarded {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  background: var(--c-surface-2);
+}
+.discarded h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+.discarded li {
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+  color: var(--c-muted);
+}

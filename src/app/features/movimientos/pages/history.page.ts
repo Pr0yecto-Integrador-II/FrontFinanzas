@@ -25,6 +25,7 @@ import { EmptyState } from '../../../shared/empty-state';
 import { MoneyPipe } from '../../../shared/money.pipe';
 import { CategoryRepo } from '../../categorias/data/category.repo';
 import { PendingList } from '../../recurrentes/components/pending-list';
+import { ReceiptSearch } from '../components/receipt-search';
 import { TxRow } from '../components/tx-row';
 import { VoicePlayerBar } from '../components/voice-player-bar';
 import { FiltersState } from '../data/filters.state';
@@ -45,7 +46,15 @@ const PERIODS: PeriodKey[] = ['all', 'this_month', 'last_month', 'last_30', 'thi
 @Component({
   selector: 'app-history-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, MoneyPipe, TxRow, EmptyState, PendingList, VoicePlayerBar],
+  imports: [
+    RouterLink,
+    MoneyPipe,
+    TxRow,
+    EmptyState,
+    PendingList,
+    VoicePlayerBar,
+    ReceiptSearch,
+  ],
   templateUrl: './history.page.html',
   styleUrl: './history.page.scss',
 })
@@ -63,6 +72,8 @@ export class HistoryPage implements AfterViewInit {
   protected readonly tags = this.repo.knownTags;
 
   protected readonly panelOpen = signal(false);
+  /** HU27: con resultados de comprobantes a la vista, la lista normal se oculta. */
+  protected readonly receiptsActive = signal(false);
   protected readonly visibleCount = signal(PAGE);
   protected readonly searchText = signal(this.state.filters().text);
   private searchTimer: ReturnType<typeof setTimeout> | undefined;

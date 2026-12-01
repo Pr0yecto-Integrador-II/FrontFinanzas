@@ -33,6 +33,7 @@
     <section class="voice" aria-label="Voz">
       @if (!isEdit()) {
         <button
+          #dictateButton
           type="button"
           class="btn soft voice-btn"
           [class.live]="dictation() === 'listening'"
@@ -58,6 +59,7 @@
           (change)="onPhoto($event)"
         />
         <button
+          #photoButton
           type="button"
           class="btn soft voice-btn"
           [class.off]="offline()"
@@ -103,6 +105,9 @@
         <span class="icon" aria-hidden="true">{{ m.startsWith('Revisa') ? 'fact_check' : 'info' }}</span>{{ m }}
       }
     </p>
+    @if (!isEdit()) {
+      <app-notebook-drafts />
+    }
 
     <form (ngSubmit)="save()" [formGroup]="form" novalidate class="form">
       <div class="seg" role="group" aria-label="Tipo de movimiento">
@@ -263,6 +268,10 @@
           <span class="icon" aria-hidden="true">event_repeat</span>
           Repetir este movimiento
         </a>
+      }
+
+      @if (existing(); as saved) {
+        <app-tx-attachments [transactionId]="saved.id" />
       }
 
       <div class="actions">

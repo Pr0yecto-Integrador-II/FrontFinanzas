@@ -6,7 +6,7 @@
  */
 import { daysInMonth, fmtIso } from '../../../core/dates';
 import { MAX_AMOUNT_MINOR, parseMoney } from '../../../core/money';
-import { Category } from '../../../core/models';
+import { Category, TxType } from '../../../core/models';
 import { ImageAnalysis } from '../../../core/vision/image-analysis';
 import { nameKey } from '../../categorias/domain/rules';
 import { MAX_DESCRIPTION } from './rules';
@@ -127,6 +127,10 @@ export interface ReceiptText {
   totalMinor: number | null;
   /** Fecha ISO válida leída del recibo, o `null`. */
   occurredOn: string | null;
+  /** Comprobante de pago o transferencia: `expense` (enviaste, pagaste) o `income` (recibiste). */
+  direction: TxType | null;
+  /** Destinatario (gasto) o remitente (ingreso) de un comprobante; `null` si no se leyó. */
+  counterparty: string | null;
 }
 
 const AMOUNT_RE = /\d[\d.,]*\d|\d/g;
@@ -148,7 +152,72 @@ const NOT_A_MERCHANT = new Set([
   'fecha',
   'caja',
   'total',
+  'comprobante',
+  'transaccion',
+  'exitoso',
+  'exitosa',
+  'movimiento',
+  'envio',
+  'pago',
+  'nequi',
+  'daviplata',
+  'bancolombia',
 ]);
+
+// --- Comprobantes de pago y transferencia (HU22, versión genérica) -----------------------
+// Suposiciones por validar con comprobantes reales de Nequi, Daviplata y Bancolombia: se
+// buscan palabras comunes, no el formato exacto de cada entidad.
+
+/** Líneas cuyo monto es el valor de la operación. */
+const AMOUNT_LABELS = new Set([
+  'valor',
+  'monto',
+  'importe',
+  'enviaste',
+  'pagaste',
+  'transferiste',
+  'recibiste',
+  'retiraste',
+  'compraste',
+]);
+/** Líneas con montos que NO son el valor de la operación (saldos, costos, impuestos). */
+const NOT_THE_VALUE = new Set([
+  'saldo',
+  'disponible',
+  'comision',
+  'costo',
+  'iva',
+  'gmf',
+  'impuesto',
+  'cuatro',
+  'subtotal',
+]);
+const EXPENSE_WORDS = new Set([
+  'enviaste',
+  'pagaste',
+  'transferiste',
+  'compraste',
+  'retiraste',
+  'enviado',
+]);
+const INCOME_WORDS = new Set(['recibiste', 'recibido', 'abono', 'abonaron', 'depositaron']);
+/** Etiquetas que anteceden al destinatario (gasto) o al remitente (ingreso). */
+const RECIPIENT_LABELS = new Set(['para', 'destinatario', 'destino', 'beneficiario']);
+const SENDER_LABELS = new Set(['de', 'remitente', 'origen']);
+const MONTHS = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+];
 
 /** Palabras sueltas de una línea, sin tildes ni mayúsculas. */
 function wordsOf(line: string): string[] {
@@ -186,12 +255,71 @@ export function findTotal(lines: readonly string[]): number | null {
   return pool.length > 0 ? Math.max(...pool) : null;
 }
 
+/**
+ * Valor de un comprobante, que no dice "total": línea con "Valor", "Monto", "Enviaste"…
+ * (monto en la misma línea o en la siguiente). Toma el primero, que es el valor de la
+ * operación; descarta saldos, comisiones e impuestos. Sin etiqueta, solo acepta un único
+ * monto marcado con "$" en todo el texto: si hay varios, no adivina.
+ */
+export function findTransferAmount(lines: readonly string[]): number | null {
+  for (let i = 0; i < lines.length; i++) {
+    const words = wordsOf(lines[i]);
+    if (!words.some((w) => AMOUNT_LABELS.has(w)) || words.some((w) => NOT_THE_VALUE.has(w))) {
+      continue;
+    }
+    let amounts = amountsIn(lines[i]);
+    if (amounts.length === 0 && i + 1 < lines.length) {
+      const next = wordsOf(lines[i + 1]);
+      if (!next.some((w) => NOT_THE_VALUE.has(w))) amounts = amountsIn(lines[i + 1]);
+    }
+    if (amounts.length > 0) return amounts[0];
+  }
+  const marked = new Set<number>();
+  for (const line of lines) {
+    if (wordsOf(line).some((w) => NOT_THE_VALUE.has(w))) continue;
+    for (const m of line.matchAll(/\$\s*(\d[\d.,]*\d|\d)/g)) {
+      const minor = parseMoney(m[1]);
+      if (minor !== null && minor > 0 && minor <= MAX_AMOUNT_MINOR) marked.add(minor);
+    }
+  }
+  return marked.size === 1 ? [...marked][0] : null;
+}
+
+/**
+ * Sentido del comprobante: "Enviaste/Pagaste/Transferiste" es gasto; "Recibiste" es ingreso.
+ * Si aparecen ambos tipos (ambiguo) o ninguno, `null`.
+ */
+export function findDirection(lines: readonly string[]): TxType | null {
+  const words = lines.flatMap(wordsOf);
+  const expense = words.some((w) => EXPENSE_WORDS.has(w));
+  const income = words.some((w) => INCOME_WORDS.has(w));
+  if (expense === income) return null;
+  return expense ? 'expense' : 'income';
+}
+
+/** Nombre que sigue a "Para" / "Destino" (gasto) o "De" / "Remitente" (ingreso). */
+export function findCounterparty(lines: readonly string[], direction: TxType): string | null {
+  const labels = direction === 'expense' ? RECIPIENT_LABELS : SENDER_LABELS;
+  for (let i = 0; i < lines.length; i++) {
+    const words = wordsOf(lines[i]);
+    if (words.length === 0 || !labels.has(words[0])) continue;
+    const rest = lines[i].replace(/^\s*\S+\s*[:-]?\s*/, '').trim();
+    const candidate = rest || lines[i + 1]?.trim() || '';
+    const letters = (candidate.match(/\p{L}/gu) ?? []).length;
+    // Un nombre, no un número de cuenta ni un monto
+    if (letters >= 3 && letters / candidate.length >= 0.7 && candidate.length <= 40) {
+      return titleCaseIfShouting(candidate.replace(/\s+/g, ' '));
+    }
+  }
+  return null;
+}
+
 function validDate(y: number, m: number, d: number): string | null {
   if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1 || d > daysInMonth(y, m)) return null;
   return fmtIso(y, m, d);
 }
 
-/** Acepta dd/mm/aaaa (formato colombiano, día primero) y aaaa-mm-dd. */
+/** Acepta dd/mm/aaaa (día primero), aaaa-mm-dd y "24 de noviembre de 2026". */
 export function findDate(lines: readonly string[]): string | null {
   for (const line of lines) {
     const dmy = /\b(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})\b/.exec(line);
@@ -200,6 +328,10 @@ export function findDate(lines: readonly string[]): string | null {
     const ymd = /\b(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})\b/.exec(line);
     const fromYmd = ymd ? validDate(Number(ymd[1]), Number(ymd[2]), Number(ymd[3])) : null;
     if (fromYmd) return fromYmd;
+    const long = /\b(\d{1,2})\s+de\s+([a-zñ]+)\s+(?:de\s+)?(\d{4})\b/.exec(nameKey(line));
+    const month = long ? MONTHS.findIndex((m) => nameKey(m) === long[2]) + 1 : 0;
+    const fromLong = long && month ? validDate(Number(long[3]), month, Number(long[1])) : null;
+    if (fromLong) return fromLong;
   }
   return null;
 }
@@ -224,10 +356,13 @@ export function findMerchant(lines: readonly string[]): string | null {
 }
 
 export function parseReceiptText(lines: readonly string[]): ReceiptText {
+  const direction = findDirection(lines);
   return {
     merchant: findMerchant(lines),
-    totalMinor: findTotal(lines),
+    totalMinor: findTotal(lines) ?? findTransferAmount(lines),
     occurredOn: findDate(lines),
+    direction,
+    counterparty: direction ? findCounterparty(lines, direction) : null,
   };
 }
 
@@ -244,27 +379,41 @@ export interface ReceiptDraft extends VoiceDraft {
   empty: boolean;
 }
 
-/** Una foto siempre produce un gasto: un recibo o una compra no son un ingreso. */
+export const OTHER_INCOME_KEY = 'otros ingresos';
+
+/**
+ * Un recibo o una compra es un gasto. Solo un comprobante que dice claramente "Recibiste"
+ * es un ingreso (su categoría es "Otros ingresos" o la última usada: nunca se inventa).
+ */
 export function buildReceiptDraft(
   analysis: ImageAnalysis,
   categories: readonly Category[],
   today: string,
   lastUsedExpenseCategory: string | null = null,
+  lastUsedIncomeCategory: string | null = null,
 ): ReceiptDraft {
   const text = parseReceiptText(analysis.ocrLines);
-  const suggestion = suggestCategory(analysis, categories);
+  const type: TxType = text.direction ?? 'expense';
+  const suggestion = type === 'expense' ? suggestCategory(analysis, categories) : null;
+  const otherIncome = categories.find(
+    (c) => !c.deletedAt && c.type === 'income' && c.nameKey === OTHER_INCOME_KEY,
+  );
+  const who = text.counterparty ?? text.merchant;
   const occurredOn = text.occurredOn ?? today;
   return {
-    type: 'expense',
+    type,
     amountMinor: text.totalMinor,
-    categoryId: suggestion?.categoryId ?? lastUsedExpenseCategory,
+    categoryId:
+      type === 'income'
+        ? (lastUsedIncomeCategory ?? otherIncome?.id ?? null)
+        : (suggestion?.categoryId ?? lastUsedExpenseCategory),
     occurredOn,
-    description: (text.merchant ?? '').slice(0, MAX_DESCRIPTION),
+    description: (who ?? '').slice(0, MAX_DESCRIPTION),
     // Una fecha futura (p. ej. mal leída) nunca se guarda: el formulario muestra el error.
     futureDate: occurredOn > today,
-    merchant: text.merchant,
+    merchant: who,
     suggestedTag: suggestion?.matchedTag ?? null,
-    empty: text.totalMinor === null && text.merchant === null && suggestion === null,
+    empty: text.totalMinor === null && who === null && suggestion === null,
   };
 }
 
@@ -277,14 +426,21 @@ export function buildReceiptDraft(
  * Usa `spokenMoney` (como HU18): la voz es-CO lee "$45.900" como una cantidad en pesos.
  */
 export function describeReceipt(
-  draft: Pick<ReceiptDraft, 'merchant' | 'amountMinor'>,
+  draft: Pick<ReceiptDraft, 'merchant' | 'amountMinor'> & { type?: TxType },
   categoryName: string | undefined,
   currency: string,
 ): string {
-  const parts = [draft.merchant ? `Recibo de ${draft.merchant}` : 'Compra detectada en la foto'];
+  const income = draft.type === 'income';
+  const parts = [
+    draft.merchant
+      ? `${income ? 'Ingreso de' : 'Recibo de'} ${draft.merchant}`
+      : income
+        ? 'Ingreso detectado en la foto'
+        : 'Compra detectada en la foto',
+  ];
   parts.push(
     draft.amountMinor !== null
-      ? `total ${spokenMoney(draft.amountMinor, currency)}`
+      ? `${income ? 'valor' : 'total'} ${spokenMoney(draft.amountMinor, currency)}`
       : 'no se detectó el monto',
   );
   if (categoryName) parts.push(`categoría sugerida ${categoryName}`);

@@ -14,7 +14,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/auth.service';
 import { Clock } from '../../../core/clock';
 import { addDays, longDate } from '../../../core/dates';
@@ -32,6 +32,8 @@ import { CategoryRepo } from '../../categorias/data/category.repo';
 import { DEFAULT_EXPENSE_NAME } from '../../categorias/domain/catalog';
 import { BudgetRepo } from '../../presupuestos/data/budget.repo';
 import { RuleRepo } from '../../recurrentes/data/rule.repo';
+import { NotebookDrafts } from '../components/notebook-drafts';
+import { TxAttachments } from '../components/tx-attachments';
 import { TransactionRepo } from '../data/transaction.repo';
 import {
   MAX_DESCRIPTION,
@@ -42,6 +44,7 @@ import {
   hasErrors,
   validateTx,
 } from '../domain/rules';
+import { QuickFocus, parseQuickStart } from '../domain/quick-start';
 import { ReceiptDraft, buildReceiptDraft, describeReceipt } from '../domain/receipt';
 import {
   VoiceDraft,
@@ -57,7 +60,7 @@ const DICTATION_LABEL = { idle: 'Listo', listening: 'Escuchando...', processing:
 @Component({
   selector: 'app-transaction-form-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, NotebookDrafts, TxAttachments],
   templateUrl: './transaction-form.page.html',
   styleUrl: './transaction-form.page.scss',
 })
@@ -148,10 +151,15 @@ export class TransactionFormPage {
   protected readonly isIncome = computed(() => this.type() === 'income');
   protected readonly categories = computed(() => this.cats.ofType(this.type()));
   protected readonly amountMinor = computed(() => parseMoney(this.amountText()));
+  /** Hay dígitos, pero el número es tan grande que no se puede representar. */
+  private readonly amountTooLarge = computed(
+    () => this.amountMinor() === null && /\d/.test(this.amountText()),
+  );
   protected readonly errors = computed(() =>
     validateTx(
       {
         amountMinor: this.amountMinor(),
+        amountTooLarge: this.amountTooLarge(),
         occurredOn: this.dateValue(),
         description: this.form.controls.description.value,
         note: this.form.controls.note.value,
@@ -179,6 +187,10 @@ export class TransactionFormPage {
   });
 
   private readonly amountInput = viewChild<ElementRef<HTMLInputElement>>('amountInput');
+  private readonly dictateButton = viewChild<ElementRef<HTMLButtonElement>>('dictateButton');
+  private readonly photoButton = viewChild<ElementRef<HTMLButtonElement>>('photoButton');
+  private readonly notebook = viewChild(NotebookDrafts, { read: ElementRef });
+  private readonly quick = parseQuickStart(inject(ActivatedRoute).snapshot.queryParamMap);
 
   constructor() {
     // Salir de la pantalla libera el micrófono y corta la lectura en curso
@@ -187,9 +199,15 @@ export class TransactionFormPage {
       if (this.reading()) this.synthesis.stop();
     });
 
-    // Al crear, el cursor ya está en el monto: "+" → escribir → "Guardar"
+    // Atajos de Inicio (`?tipo=`): solo marcan el tipo; la acción real siempre es del usuario
+    if (this.quick.type) this.type.set(this.quick.type);
+
+    // Al crear, el cursor ya está en el monto: "+" → escribir → "Guardar".
+    // Con `?accion=` el foco va al botón correspondiente (un toque más abre cámara o micrófono).
     afterNextRender(() => {
-      if (!this.id()) this.amountInput()?.nativeElement.focus();
+      if (this.id()) return;
+      const target = this.quick.focus ? this.quickTarget(this.quick.focus) : null;
+      (target ?? this.amountInput()?.nativeElement)?.focus();
     });
 
     this.form.controls.amount.valueChanges.subscribe((v) => this.amountText.set(v));
@@ -219,6 +237,12 @@ export class TransactionFormPage {
         this.categoryId.set(pick?.id ?? null);
       });
     });
+  }
+
+  private quickTarget(focus: QuickFocus): HTMLElement | null {
+    if (focus === 'foto') return this.photoButton()?.nativeElement ?? null;
+    if (focus === 'voz') return this.dictateButton()?.nativeElement ?? null;
+    return this.notebook()?.nativeElement.querySelector('button') ?? null;
   }
 
   private async load(id: string): Promise<void> {
@@ -384,6 +408,7 @@ export class TransactionFormPage {
         this.cats.active(),
         this.today,
         this.repo.lastUsedCategory('expense'),
+        this.repo.lastUsedCategory('income'),
       );
       if (draft.empty) {
         this.voiceMessage.set(VISION_TEXT.nothingDetected);

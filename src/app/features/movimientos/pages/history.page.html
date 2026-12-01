@@ -53,6 +53,8 @@
     </button>
   </div>
 
+  <app-receipt-search (activeChange)="receiptsActive.set($event)" />
+
   @if (panelOpen()) {
     <section id="filters" class="card panel" aria-label="Filtros">
       <div class="field">
@@ -140,49 +142,51 @@
     </ul>
   }
 
-  @if (state.count() === 0) {
-    <app-pending-list />
-  }
+  @if (!receiptsActive()) {
+    @if (state.count() === 0) {
+      <app-pending-list />
+    }
 
-  @if (hasAny()) {
-    <p class="summary" role="status">
-      <strong>{{ totals().count }}</strong> {{ totals().count === 1 ? 'movimiento' : 'movimientos' }}
-      <span class="sep" aria-hidden="true"></span>
-      <span class="expense num">−{{ totals().expense | money }}</span>
-      <span class="income num">+{{ totals().income | money }}</span>
-    </p>
-  }
+    @if (hasAny()) {
+      <p class="summary" role="status">
+        <strong>{{ totals().count }}</strong> {{ totals().count === 1 ? 'movimiento' : 'movimientos' }}
+        <span class="sep" aria-hidden="true"></span>
+        <span class="expense num">−{{ totals().expense | money }}</span>
+        <span class="income num">+{{ totals().income | money }}</span>
+      </p>
+    }
 
-  @for (g of groups(); track g.date) {
-    <section class="day" [attr.aria-label]="heading(g.date)">
-      <header class="day-head">
-        <h2>{{ heading(g.date) }}</h2>
-        <span class="net num" [class.income]="g.net > 0" [class.expense]="g.net < 0">{{ g.net | money: 'sign' }}</span>
-      </header>
-      <ul class="list card">
-        @for (t of g.items; track t.id) {
-          <li [class.reading]="readingId() === t.id" [attr.aria-current]="readingId() === t.id ? 'true' : null">
-            <app-tx-row [tx]="t" [category]="catOf(t.categoryId)" (open)="open($event)" />
-          </li>
-        }
-      </ul>
-    </section>
-  } @empty {
-    @if (!hasAny()) {
-      <app-empty-state icon="receipt_long" text="Aún no tienes movimientos. Registra tu primer gasto con el botón +">
-        <a class="btn" routerLink="/movimientos/nuevo">Registrar gasto</a>
-      </app-empty-state>
-    } @else {
-      <app-empty-state icon="search_off" text="No hay movimientos con estos filtros">
-        <button type="button" class="btn" (click)="clear()">Limpiar filtros</button>
-      </app-empty-state>
+    @for (g of groups(); track g.date) {
+      <section class="day" [attr.aria-label]="heading(g.date)">
+        <header class="day-head">
+          <h2>{{ heading(g.date) }}</h2>
+          <span class="net num" [class.income]="g.net > 0" [class.expense]="g.net < 0">{{ g.net | money: 'sign' }}</span>
+        </header>
+        <ul class="list card">
+          @for (t of g.items; track t.id) {
+            <li [class.reading]="readingId() === t.id" [attr.aria-current]="readingId() === t.id ? 'true' : null">
+              <app-tx-row [tx]="t" [category]="catOf(t.categoryId)" (open)="open($event)" />
+            </li>
+          }
+        </ul>
+      </section>
+    } @empty {
+      @if (!hasAny()) {
+        <app-empty-state icon="receipt_long" text="Aún no tienes movimientos. Registra tu primer gasto con el botón +">
+          <a class="btn" routerLink="/movimientos/nuevo">Registrar gasto</a>
+        </app-empty-state>
+      } @else {
+        <app-empty-state icon="search_off" text="No hay movimientos con estos filtros">
+          <button type="button" class="btn" (click)="clear()">Limpiar filtros</button>
+        </app-empty-state>
+      }
     }
   }
 
   <app-voice-player-bar />
 
   <div #sentinel class="sentinel" aria-hidden="true"></div>
-  @if (hasMore()) {
+  @if (hasMore() && !receiptsActive()) {
     <p class="muted loading">Cargando más…</p>
   }
 </div>

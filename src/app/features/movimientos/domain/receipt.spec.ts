@@ -5,8 +5,11 @@ import {
   TAG_TO_CATEGORY,
   buildReceiptDraft,
   describeReceipt,
+  findCounterparty,
   findDate,
+  findDirection,
   findMerchant,
+  findTransferAmount,
   findTotal,
   parseReceiptText,
   suggestCategory,
@@ -278,5 +281,120 @@ describe('HU25 · lectura de lo detectado', () => {
     expect(describeReceipt({ merchant: null, amountMinor: null }, undefined, 'COP')).toBe(
       'Compra detectada en la foto, no se detectó el monto',
     );
+  });
+});
+
+/**
+ * HU22 (versión genérica). Los textos son INVENTADOS: no son capturas reales de Nequi,
+ * Daviplata ni Bancolombia. Hay que sustituirlos por comprobantes reales anonimizados.
+ */
+describe('HU22 · comprobantes de pago y transferencia (textos inventados)', () => {
+  const ENVIO = [
+    'Nequi',
+    'Envío exitoso',
+    'Enviaste',
+    '$ 50.000',
+    'Para',
+    'JUAN PÉREZ',
+    'Fecha',
+    '24 de septiembre de 2026',
+    'Saldo disponible $ 120.000',
+  ];
+  const RECIBO = ['Daviplata', 'Recibiste $ 80.000', 'De: María Gómez', '05/10/2026'];
+
+  it('"Enviaste" con el valor en la línea siguiente → gasto de 50.000', () => {
+    expect(findTransferAmount(ENVIO)).toBe(5_000_000);
+    expect(findDirection(ENVIO)).toBe('expense');
+  });
+
+  it('"Recibiste $ 80.000" → ingreso de 80.000', () => {
+    expect(findTransferAmount(RECIBO)).toBe(8_000_000);
+    expect(findDirection(RECIBO)).toBe('income');
+  });
+
+  it('acepta "Valor", "Monto" y "Pagaste" con el monto en la misma línea', () => {
+    expect(findTransferAmount(['Valor: $1.250.000'])).toBe(125_000_000);
+    expect(findTransferAmount(['Monto $ 9.900'])).toBe(990_000);
+    expect(findTransferAmount(['Pagaste $ 15.000'])).toBe(1_500_000);
+  });
+
+  it('ignora saldo, comisión y GMF aunque aparezcan antes del valor', () => {
+    expect(
+      findTransferAmount([
+        'Saldo disponible $ 900.000',
+        'Costo de la transacción $ 0',
+        'Valor $ 30.000',
+      ]),
+    ).toBe(3_000_000);
+  });
+
+  it('sin etiqueta, un único monto con "$" se acepta; varios no se adivinan', () => {
+    expect(findTransferAmount(['Transferencia', '$ 42.000'])).toBe(4_200_000);
+    expect(findTransferAmount(['$ 42.000', '$ 10.000'])).toBeNull();
+  });
+
+  it('sin sentido claro (ambos o ninguno) no decide', () => {
+    expect(findDirection(['Enviaste', 'Recibiste'])).toBeNull();
+    expect(findDirection(['Comprobante'])).toBeNull();
+  });
+
+  it('destinatario y remitente, en la misma línea o en la siguiente', () => {
+    expect(findCounterparty(ENVIO, 'expense')).toBe('Juan Pérez');
+    expect(findCounterparty(RECIBO, 'income')).toBe('María Gómez');
+  });
+
+  it('no toma un número de cuenta como nombre', () => {
+    expect(findCounterparty(['Para', '3001234567'], 'expense')).toBeNull();
+  });
+
+  it('fecha escrita con el mes en letras', () => {
+    expect(findDate(['24 de septiembre de 2026'])).toBe('2026-09-24');
+    expect(findDate(['31 de febrero de 2026'])).toBeNull();
+  });
+
+  it('borrador de envío: gasto, valor, destinatario y fecha', () => {
+    const d = buildReceiptDraft(analysis({ ocrLines: ENVIO }), CATEGORIES, TODAY, 'tra');
+    expect(d).toMatchObject({
+      type: 'expense',
+      amountMinor: 5_000_000,
+      categoryId: 'tra',
+      occurredOn: '2026-09-24',
+      description: 'Juan Pérez',
+      futureDate: false,
+    });
+  });
+
+  it('borrador de recibo de dinero: ingreso con "Otros ingresos", sin inventar categoría', () => {
+    const otros = cat('oti', 'Otros ingresos', 'otros ingresos', 'income');
+    const d = buildReceiptDraft(analysis({ ocrLines: RECIBO }), [...CATEGORIES, otros], TODAY);
+    expect(d).toMatchObject({ type: 'income', amountMinor: 8_000_000, categoryId: 'oti' });
+    expect(
+      buildReceiptDraft(analysis({ ocrLines: RECIBO }), CATEGORIES, TODAY).categoryId,
+    ).toBeNull();
+  });
+
+  it('un recibo de compra con "total" sigue siendo gasto y gana "total" sobre "valor"', () => {
+    const d = buildReceiptDraft(
+      analysis({ ocrLines: ['ÉXITO', 'Valor unitario 3.000', 'TOTAL 45.900'] }),
+      CATEGORIES,
+      TODAY,
+    );
+    expect(d).toMatchObject({ type: 'expense', amountMinor: 4_590_000 });
+  });
+
+  it('el comercio no es el nombre de la app ni "Comprobante"', () => {
+    expect(findMerchant(['Nequi', 'Comprobante de pago', 'Panadería Nitro'])).toBe(
+      'Panadería Nitro',
+    );
+  });
+
+  it('lectura en voz alta de un ingreso', () => {
+    expect(
+      describeReceipt(
+        { type: 'income', merchant: 'María Gómez', amountMinor: 8_000_000 },
+        'Otros ingresos',
+        'COP',
+      ),
+    ).toBe('Ingreso de María Gómez, valor $80.000, categoría sugerida Otros ingresos');
   });
 });

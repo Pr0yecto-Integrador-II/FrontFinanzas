@@ -120,3 +120,84 @@ tr.link:hover {
   cursor: pointer;
   text-align: left;
 }
+
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.card-head h2 {
+  margin: 0;
+}
+.card-head .btn {
+  flex: none;
+}
+.card-head .icon {
+  margin-right: 4px;
+  font-size: 1.1rem;
+}
+.sw.prev {
+  background: var(--c-muted);
+}
+
+/* Estadísticas descriptivas: tarjetas pequeñas sobre los gráficos */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+}
+.tile.wide {
+  grid-column: span 2;
+}
+@media (max-width: 520px) {
+  .tile.wide {
+    grid-column: auto;
+  }
+}
+.tile .label {
+  color: var(--c-muted);
+  font-size: 0.8125rem;
+}
+.tile strong {
+  font-size: 1.35rem;
+}
+.tile .hint {
+  color: var(--c-muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.tile .income {
+  color: var(--c-income);
+}
+.tile .expense {
+  color: var(--c-expense);
+}
+.compare {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+.compare li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.compare li span {
+  color: var(--c-muted);
+  font-size: 0.8125rem;
+}

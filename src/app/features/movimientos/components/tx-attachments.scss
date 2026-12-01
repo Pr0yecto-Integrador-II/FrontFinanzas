@@ -1,0 +1,96 @@
+.attachments {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 20px 0;
+  padding: 16px;
+  border: 1.5px solid var(--c-line);
+  border-radius: 16px;
+  background: var(--c-surface);
+}
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+h2 {
+  font-size: 1.0625rem;
+}
+.count {
+  color: var(--c-muted);
+  font-size: 0.875rem;
+}
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+}
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+}
+.item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 120px;
+}
+.open {
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+.open:focus-visible {
+  outline: 3px solid var(--c-primary);
+  outline-offset: 2px;
+}
+.tile {
+  --thumb-w: 96px;
+  --thumb-h: 96px;
+}
+.note {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  color: var(--c-muted);
+  font-size: 0.75rem;
+}
+.note .icon {
+  font-size: 16px;
+  flex: none;
+}
+.del {
+  padding-left: 0;
+}
+.file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.muted {
+  margin: 0;
+}
+.status {
+  min-height: 1.25rem;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--c-muted);
+}
+.status.ok {
+  color: var(--c-primary);
+}
+.status.error {
+  color: var(--c-expense);
+}

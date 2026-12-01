@@ -1,6 +1,17 @@
+/* Solo Inicio usa más ancho (el .page global queda en 1080 px) */
+.page.wide {
+  max-width: 1280px;
+}
+
 .layout {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+  align-items: stretch;
+}
+.top,
+.recent {
+  min-height: 220px;
 }
 
 /* Encabezado de balance: el elemento protagonista de la app */
@@ -83,9 +94,36 @@
   font-size: 1.3rem;
   font-weight: 600;
 }
-.flows .var {
-  color: var(--c-on-hero-muted);
-  font-size: 0.75rem;
+/*
+ * Píldora de variación sobre --c-hero (#0a3d35 claro, #0d3b33 oscuro; el encabezado casi no cambia
+ * entre temas, por eso los colores son fijos). Contraste texto/fondo: bueno 8,9:1, malo 7,7:1,
+ * neutro 7,1:1. El significado va en el icono y en las palabras «más/menos», no solo en el color.
+ */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 3px 10px 3px 6px;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.pill .icon {
+  font-size: 18px;
+}
+.pill.good {
+  background: #d7f5e4;
+  color: #0a4a2a;
+}
+.pill.bad {
+  background: #fde2e7;
+  color: #8a1530;
+}
+.pill.neutral {
+  background: color-mix(in srgb, var(--c-on-hero) 16%, var(--c-hero));
+  color: var(--c-on-hero);
 }
 .dot {
   width: 9px;
@@ -178,11 +216,34 @@
 
 @media (min-width: 960px) {
   .layout {
-    grid-template-columns: 1fr 1fr;
-    align-items: start;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'hero hero'
+      'quick quick'
+      'stack stack'
+      'top recent'
+      'budgets budgets';
+  }
+  /* Las áreas solo existen desde 960 px; en móvil las tarjetas van en una columna, en orden */
+  .hero {
+    grid-area: hero;
+  }
+  app-quick-actions {
+    grid-area: quick;
+  }
+  .stack {
+    grid-area: stack;
+  }
+  .top {
+    grid-area: top;
+  }
+  .budgets {
+    grid-area: budgets;
+  }
+  .recent {
+    grid-area: recent;
   }
   .hero {
-    grid-column: 1 / -1;
     padding: 32px 36px;
     display: grid;
     grid-template-columns: 1.1fr 1fr;
@@ -202,10 +263,15 @@
     grid-row: 1 / span 3;
     align-self: center;
   }
-  .stack {
-    grid-column: 1 / -1;
-  }
-  .stack:not(:has(*)) {
-    display: none;
+}
+
+@media (min-width: 1200px) {
+  .layout {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas:
+      'hero hero hero'
+      'quick quick quick'
+      'stack stack stack'
+      'top budgets recent';
   }
 }

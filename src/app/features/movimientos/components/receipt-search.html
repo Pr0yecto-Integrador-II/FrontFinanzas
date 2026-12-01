@@ -1,0 +1,65 @@
+<div class="receipt-search">
+  <button
+    type="button"
+    class="btn text sm toggle"
+    [attr.aria-expanded]="panelOpen()"
+    aria-controls="receipt-panel"
+    (click)="toggle()"
+  >
+    <span class="icon" aria-hidden="true">receipt_long</span>
+    {{ panelOpen() ? 'Cerrar búsqueda de comprobantes' : 'Buscar en comprobantes' }}
+  </button>
+
+  @if (panelOpen()) {
+    <section id="receipt-panel" class="card panel" aria-label="Buscar en comprobantes">
+      @if (offline()) {
+        <p class="banner warn" role="status">
+          <span class="icon" aria-hidden="true">cloud_off</span>{{ offlineText }}
+        </p>
+      }
+      <form class="form" (submit)="$event.preventDefault(); submit()">
+        <label class="field">
+          <span class="label">Texto del recibo o lo que se ve en la foto</span>
+          <input
+            type="search"
+            class="input"
+            [attr.maxlength]="maxQuery"
+            placeholder="Ej. restaurante, farmacia, 45.900"
+            autocomplete="off"
+            [value]="text()"
+            (input)="text.set($any($event.target).value)"
+          />
+        </label>
+        <button type="submit" class="btn" [disabled]="offline() || state().phase === 'loading'">
+          <span class="icon" aria-hidden="true">search</span>
+          {{ state().phase === 'loading' ? 'Buscando…' : 'Buscar' }}
+        </button>
+      </form>
+      <p class="sr-only" role="status" aria-live="polite">{{ announcement() }}</p>
+
+      @if (errorText(); as msg) {
+        <p class="banner error" role="alert">
+          <span class="icon" aria-hidden="true">error</span>{{ msg }}
+        </p>
+      }
+      @if (emptyText(); as msg) {
+        <p class="muted empty" role="status">{{ msg }}</p>
+      }
+
+      @if (rows().length) {
+        <ul class="list results" aria-label="Resultados en comprobantes">
+          @for (r of rows(); track r.tx.id) {
+            <li>
+              <app-tx-row
+                [tx]="r.tx"
+                [category]="catOf(r.tx.categoryId)"
+                [thumbnailAttachmentId]="r.attachmentId"
+                (open)="open($event)"
+              />
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+</div>

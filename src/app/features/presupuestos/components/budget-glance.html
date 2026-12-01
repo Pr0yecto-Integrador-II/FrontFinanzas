@@ -1,0 +1,74 @@
+<section class="card glance" aria-labelledby="glance-title">
+  <div class="glance-head">
+    <h2 id="glance-title">Presupuestos de {{ monthName() }}</h2>
+    @if (overview().total) {
+      <a routerLink="/presupuestos">Ver presupuestos</a>
+    }
+  </div>
+
+  @if (overview().total) {
+    @if (alert()) {
+      <p class="alert" [class.over]="hasOver()">
+        <span class="icon" aria-hidden="true">{{ hasOver() ? 'error' : 'warning' }}</span>
+        {{ alert() }}
+      </p>
+    }
+
+    <ul class="list items">
+      @for (item of overview().items; track item.category.id) {
+        <li class="item">
+          <app-category-badge
+            [icon]="item.category.icon"
+            [color]="item.category.color"
+            style="--size: 34px"
+          />
+          <div class="body">
+            <div class="line">
+              <span class="name">{{ item.category.name }}</span>
+              <span class="num pct {{ item.status.level }}"
+                >{{ item.status.percent | number: '1.0-0' }} %</span
+              >
+            </div>
+            <div
+              class="track"
+              role="progressbar"
+              [attr.aria-label]="'Gastado de ' + item.category.name"
+              [attr.aria-valuenow]="width(item.status.percent)"
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
+              <span
+                class="fill {{ item.status.level }}"
+                [style.width.%]="width(item.status.percent)"
+              ></span>
+            </div>
+            <div class="line sub">
+              <span class="state {{ item.status.level }}">
+                <span class="icon" aria-hidden="true">{{ level[item.status.level].icon }}</span>
+                {{ level[item.status.level].text }}
+              </span>
+              @if (item.status.remaining >= 0) {
+                <span>Quedan {{ item.status.remaining | money }}</span>
+              } @else {
+                <span class="over-text">Excedido por {{ -item.status.remaining | money }}</span>
+              }
+            </div>
+          </div>
+        </li>
+      }
+    </ul>
+
+    @if (hidden() > 0) {
+      <p class="hint more">
+        Y {{ hidden() }} {{ hidden() === 1 ? 'presupuesto más' : 'presupuestos más' }}.
+      </p>
+    }
+  } @else {
+    <app-empty-state
+      icon="donut_small"
+      text="Aún no tienes presupuestos para este mes. Define un límite y te avisamos al 80 % y al 100 %."
+    >
+      <a class="btn soft" routerLink="/presupuestos">Crear presupuesto</a>
+    </app-empty-state>
+  }
+</section>
