@@ -1,5 +1,5 @@
 import { addMonths, monthEnd, monthOf, monthStart } from '../../../core/dates';
-import { Category, Transaction } from '../../../core/models';
+import { Category, Transaction, TxType } from '../../../core/models';
 
 /** Un movimiento cuenta en el balance si está confirmado y no fue eliminado (6.3.5). */
 export function counts(t: Transaction): boolean {
@@ -35,12 +35,16 @@ export interface CategoryShare {
   percent: number;
 }
 
-/** Gasto del mes por categoría, de mayor a menor. */
-export function expenseByCategory(txs: readonly Transaction[], month: string): CategoryShare[] {
+/** Total del mes por categoría para un tipo de movimiento, de mayor a menor. */
+export function byCategory(
+  txs: readonly Transaction[],
+  month: string,
+  type: TxType,
+): CategoryShare[] {
   const byCat = new Map<string, number>();
   let total = 0;
   for (const t of txs) {
-    if (!counts(t) || t.type !== 'expense' || monthOf(t.occurredOn) !== month) continue;
+    if (!counts(t) || t.type !== type || monthOf(t.occurredOn) !== month) continue;
     byCat.set(t.categoryId, (byCat.get(t.categoryId) ?? 0) + t.amountMinor);
     total += t.amountMinor;
   }
@@ -51,6 +55,16 @@ export function expenseByCategory(txs: readonly Transaction[], month: string): C
       percent: total ? (amountMinor / total) * 100 : 0,
     }))
     .sort((a, b) => b.amountMinor - a.amountMinor);
+}
+
+/** Gasto del mes por categoría, de mayor a menor. */
+export function expenseByCategory(txs: readonly Transaction[], month: string): CategoryShare[] {
+  return byCategory(txs, month, 'expense');
+}
+
+/** Ingreso del mes por fuente (categoría de ingreso), de mayor a menor. */
+export function incomeByCategory(txs: readonly Transaction[], month: string): CategoryShare[] {
+  return byCategory(txs, month, 'income');
 }
 
 export function topCategories(txs: readonly Transaction[], month: string, n = 5): CategoryShare[] {
@@ -135,4 +149,44 @@ export function lastMonths(txs: readonly Transaction[], month: string, n = 6): M
 
 export function monthRange(month: string): { from: string; to: string } {
   return { from: monthStart(month), to: monthEnd(month) };
+}
+
+export type VariationKind = 'income' | 'expense';
+export type VariationDirection = 'up' | 'down' | 'flat' | 'none';
+export type VariationTone = 'good' | 'bad' | 'neutral';
+
+export interface VariationView {
+  text: string;
+  direction: VariationDirection;
+  tone: VariationTone;
+}
+
+/**
+ * Cómo se lee la variación frente al mes anterior. Que los ingresos suban es bueno y que los
+ * gastos suban es malo. `previousMonthName` llega ya escrito («noviembre»): el dominio no
+ * conoce el calendario de la pantalla.
+ */
+export function variationView(
+  value: number | null,
+  kind: VariationKind,
+  previousMonthName: string,
+): VariationView {
+  if (value === null) {
+    return { text: `Sin datos de ${previousMonthName}`, direction: 'none', tone: 'neutral' };
+  }
+  if (value === 0) {
+    return { text: `Igual que ${previousMonthName}`, direction: 'flat', tone: 'neutral' };
+  }
+  const up = value > 0;
+  const good = kind === 'income' ? up : !up;
+  return {
+    text: `${Math.abs(value)} % ${up ? 'más' : 'menos'} que ${previousMonthName}`,
+    direction: up ? 'up' : 'down',
+    tone: good ? 'good' : 'bad',
+  };
+}
+
+/** Últimos `n` movimientos confirmados de un mes (la lista de entrada viene del más reciente). */
+export function recentOfMonth(txs: readonly Transaction[], month: string, n = 5): Transaction[] {
+  return txs.filter((t) => counts(t) && monthOf(t.occurredOn) === month).slice(0, n);
 }

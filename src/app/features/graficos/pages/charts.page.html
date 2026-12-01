@@ -7,14 +7,75 @@
   @if (total() === 0 && !hasBars()) {
     <app-empty-state icon="insights" text="Registra gastos para ver tus gráficos" />
   } @else {
+    <section class="stats" aria-labelledby="stats-title">
+      <h2 id="stats-title" class="sr-only">Estadísticas de {{ monthTitle() }}</h2>
+
+      @if (stats(); as s) {
+        <article class="tile">
+          <span class="label">Gasto promedio</span>
+          <strong class="num">{{ s.averageMinor | money }}</strong>
+          <span class="hint">por movimiento · mediana {{ s.medianMinor | money }} · {{ s.expenseCount }} gastos</span>
+        </article>
+        <article class="tile">
+          <span class="label">Gasto diario promedio</span>
+          <strong class="num">{{ s.dailyAverageMinor | money }}</strong>
+          <span class="hint">total del mes {{ s.totalMinor | money }}</span>
+        </article>
+        <article class="tile">
+          <span class="label">Mayor gasto</span>
+          <strong class="num expense">{{ s.largest.amountMinor | money }}</strong>
+          <span class="hint">{{ categoryName(s.largest.categoryId) }} · {{ day(s.largest.occurredOn) }}@if (s.largest.description) { · {{ s.largest.description }}}</span>
+        </article>
+        <article class="tile">
+          <span class="label">Día con más gasto</span>
+          <strong class="num">{{ day(s.peakDay.occurredOn) }}</strong>
+          <span class="hint">{{ s.peakDay.amountMinor | money }} en el día</span>
+        </article>
+      }
+
+      @let c = comparison();
+      <article class="tile wide">
+        <span class="label">Frente a {{ previousTitle() }}</span>
+        <ul class="compare">
+          <li><span>Ingresos</span><strong class="num income">{{ percent(c.incomePercent) }}</strong></li>
+          <li><span>Gastos</span><strong class="num expense">{{ percent(c.expensePercent) }}</strong></li>
+          <li><span>Balance</span><strong class="num" [class.expense]="c.balanceDeltaMinor < 0">{{ c.balanceDeltaMinor | money: 'sign' }}</strong></li>
+        </ul>
+        <span class="hint">
+          @if (c.biggestIncrease; as up) {
+            Subió más: {{ categoryName(up.categoryId) }} ({{ up.deltaMinor | money: 'sign' }}).
+          }
+          @if (c.biggestDecrease; as down) {
+            Bajó más: {{ categoryName(down.categoryId) }} ({{ down.deltaMinor | money: 'sign' }}).
+          }
+          @if (!c.biggestIncrease && !c.biggestDecrease) {
+            No hay gastos por categoría que comparar.
+          }
+        </span>
+      </article>
+
+      @if (projection(); as p) {
+        <article class="tile wide">
+          <span class="label">Proyección de fin de mes</span>
+          <strong class="num">{{ p.projectedMinor | money }}</strong>
+          <span class="hint">Estimación: llevas {{ p.spentMinor | money }} en {{ p.elapsedDays }} de {{ p.daysInMonth }} días, a ese ritmo.</span>
+        </article>
+      }
+    </section>
+
     <div class="grid">
       <section class="card" aria-labelledby="donut-title">
-        <h2 id="donut-title">Gastos por categoría · {{ monthTitle() }}</h2>
+        <div class="card-head">
+          <h2 id="donut-title">Gastos por categoría · {{ monthTitle() }}</h2>
+          @if (slices().length) {
+            <button type="button" class="btn ghost sm" (click)="download('donut', 'gastos-por-categoria')"><span class="icon" aria-hidden="true">download</span>Descargar imagen</button>
+          }
+        </div>
 
         @if (slices().length) {
           @defer (on viewport) {
             <div class="donut-wrap">
-              <div echarts [options]="donut()" (chartClick)="onSliceClick($event)" class="chart donut" role="img" [attr.aria-label]="'Gráfico de dona con los gastos de ' + monthTitle()"></div>
+              <div echarts [options]="donut()" (chartInit)="registerChart('donut', $event)" (chartClick)="onSliceClick($event)" class="chart donut" role="img" [attr.aria-label]="'Gráfico de dona con los gastos de ' + monthTitle()"></div>
               <div class="center" aria-hidden="true">
                 <span class="muted">Total</span>
                 <strong class="num">{{ total() | money }}</strong>
@@ -52,9 +113,14 @@
       </section>
 
       <section class="card" aria-labelledby="bars-title">
-        <h2 id="bars-title">Ingresos y gastos · últimos 6 meses</h2>
+        <div class="card-head">
+          <h2 id="bars-title">Ingresos y gastos · últimos 6 meses</h2>
+          @if (hasBars()) {
+            <button type="button" class="btn ghost sm" (click)="download('bars', 'ingresos-y-gastos')"><span class="icon" aria-hidden="true">download</span>Descargar imagen</button>
+          }
+        </div>
         @defer (on viewport) {
-          <div echarts [options]="barOptions()" class="chart bars" role="img" aria-label="Gráfico de barras de ingresos y gastos de los últimos 6 meses"></div>
+          <div echarts [options]="barOptions()" (chartInit)="registerChart('bars', $event)" class="chart bars" role="img" aria-label="Gráfico de barras de ingresos y gastos de los últimos 6 meses"></div>
         } @placeholder {
           <div class="chart bars skeleton"></div>
         }
@@ -80,6 +146,115 @@
             }
           </tbody>
         </table>
+      </section>
+
+      <section class="card" aria-labelledby="cum-title">
+        <div class="card-head">
+          <h2 id="cum-title">Gasto acumulado · {{ monthTitle() }}</h2>
+          @if (hasCumulative()) {
+            <button type="button" class="btn ghost sm" (click)="download('cumulative', 'gasto-acumulado')"><span class="icon" aria-hidden="true">download</span>Descargar imagen</button>
+          }
+        </div>
+        @if (hasCumulative()) {
+          @defer (on viewport) {
+            <div echarts [options]="cumulativeOptions()" (chartInit)="registerChart('cumulative', $event)" class="chart bars" role="img" [attr.aria-label]="'Gráfico de línea con el gasto acumulado de ' + monthTitle() + ' frente al mes anterior'"></div>
+          } @placeholder {
+            <div class="chart bars skeleton"></div>
+          }
+          <div class="legend" aria-hidden="true">
+            <span><i class="sw out"></i>Este mes</span>
+            <span><i class="sw prev"></i>Mes anterior</span>
+          </div>
+          <table class="data">
+            <caption class="sr-only">Gasto acumulado al cierre de cada semana</caption>
+            <thead>
+              <tr><th scope="col">Hasta el día</th><th scope="col" class="r">Este mes</th><th scope="col" class="r">Mes anterior</th></tr>
+            </thead>
+            <tbody>
+              @for (r of cumulativeRows(); track r.day) {
+                <tr>
+                  <th scope="row">{{ r.day }}</th>
+                  <td class="r num expense">{{ r.current === null ? '—' : (r.current | money) }}</td>
+                  <td class="r num">{{ r.previous === null ? '—' : (r.previous | money) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <app-empty-state icon="insights" text="Registra gastos para ver cómo se acumulan día a día." />
+        }
+      </section>
+
+      <section class="card" aria-labelledby="week-title">
+        <div class="card-head">
+          <h2 id="week-title">Gasto por día de la semana · {{ monthTitle() }}</h2>
+          @if (hasWeekdays()) {
+            <button type="button" class="btn ghost sm" (click)="download('weekday', 'gasto-por-dia-de-la-semana')"><span class="icon" aria-hidden="true">download</span>Descargar imagen</button>
+          }
+        </div>
+        @if (hasWeekdays()) {
+          @defer (on viewport) {
+            <div echarts [options]="weekdayOptions()" (chartInit)="registerChart('weekday', $event)" class="chart bars" role="img" [attr.aria-label]="'Gráfico de barras del gasto por día de la semana de ' + monthTitle()"></div>
+          } @placeholder {
+            <div class="chart bars skeleton"></div>
+          }
+          <table class="data">
+            <caption class="sr-only">Gasto por día de la semana</caption>
+            <thead>
+              <tr><th scope="col">Día</th><th scope="col" class="r">Gastos</th><th scope="col" class="r">Monto</th></tr>
+            </thead>
+            <tbody>
+              @for (w of weekdays(); track w.index) {
+                <tr>
+                  <th scope="row">{{ w.name }}</th>
+                  <td class="r num">{{ w.count }}</td>
+                  <td class="r num">{{ w.totalMinor | money }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <app-empty-state icon="insights" text="Registra gastos este mes para ver en qué días gastas más." />
+        }
+      </section>
+
+      <section class="card" aria-labelledby="inc-title">
+        <div class="card-head">
+          <h2 id="inc-title">Ingresos por fuente · {{ monthTitle() }}</h2>
+          @if (incomeSlices().length) {
+            <button type="button" class="btn ghost sm" (click)="download('income', 'ingresos-por-fuente')"><span class="icon" aria-hidden="true">download</span>Descargar imagen</button>
+          }
+        </div>
+        @if (incomeSlices().length) {
+          @defer (on viewport) {
+            <div class="donut-wrap">
+              <div echarts [options]="incomeDonut()" (chartInit)="registerChart('income', $event)" class="chart donut" role="img" [attr.aria-label]="'Gráfico de dona con los ingresos de ' + monthTitle()"></div>
+              <div class="center" aria-hidden="true">
+                <span class="muted">Total</span>
+                <strong class="num">{{ incomeTotal() | money }}</strong>
+              </div>
+            </div>
+          } @placeholder {
+            <div class="chart donut skeleton"></div>
+          }
+          <table class="data">
+            <caption class="sr-only">Ingreso por fuente</caption>
+            <thead>
+              <tr><th scope="col">Fuente</th><th scope="col" class="r">Monto</th><th scope="col" class="r">%</th></tr>
+            </thead>
+            <tbody>
+              @for (s of incomeSlices(); track s.key) {
+                <tr>
+                  <th scope="row"><span class="dot" [style.background]="s.color"></span>{{ s.name }}</th>
+                  <td class="r num">{{ s.amountMinor | money }}</td>
+                  <td class="r num">{{ s.percent | number: '1.0-0' }} %</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <app-empty-state icon="insights" text="Registra ingresos este mes para ver de dónde vienen." />
+        }
       </section>
     </div>
   }

@@ -15,7 +15,7 @@ import { CategoryRepo } from '../../categorias/data/category.repo';
 import { TransactionRepo } from '../../movimientos/data/transaction.repo';
 import { BudgetDialog, BudgetDialogData, BudgetDialogResult } from '../components/budget-dialog';
 import { BudgetRepo } from '../data/budget.repo';
-import { budgetStatus, effectiveBudget, spentInMonth } from '../domain/budget';
+import { budgetRows, budgetStatus, effectiveBudget } from '../domain/budget';
 
 @Component({
   selector: 'app-budgets-page',
@@ -35,21 +35,9 @@ export class BudgetsPage {
 
   protected readonly month = signal(monthOf(this.clock.today()));
 
-  protected readonly rows = computed(() => {
-    const month = this.month();
-    const confirmed = this.txs.confirmed();
-    const all = this.budgets.active();
-    return this.cats.expense().map((category) => {
-      const budget = effectiveBudget(all, category.id, month);
-      const spent = spentInMonth(confirmed, category.id, month);
-      return {
-        category,
-        budget,
-        spent,
-        status: budget ? budgetStatus(budget.amountMinor, spent) : null,
-      };
-    });
-  });
+  protected readonly rows = computed(() =>
+    budgetRows(this.budgets.active(), this.txs.confirmed(), this.month(), this.cats.expense()),
+  );
 
   protected readonly withBudget = computed(() => this.rows().filter((r) => r.status));
   protected readonly without = computed(() => this.rows().filter((r) => !r.status));
