@@ -1,0 +1,68 @@
+<section class="notebook" aria-label="Libreta manuscrita">
+  <input
+    #notebookInput
+    type="file"
+    accept="image/*"
+    capture="environment"
+    class="photo-input"
+    tabindex="-1"
+    aria-hidden="true"
+    (change)="onPhoto($event)"
+  />
+  <button
+    #notebookButton
+    type="button"
+    class="btn soft"
+    [class.off]="offline()"
+    [disabled]="analyzing()"
+    aria-describedby="notebook-state"
+    (click)="pick(notebookInput)"
+  >
+    <span class="icon" aria-hidden="true">edit_note</span>
+    Foto de la libreta
+  </button>
+
+  <p id="notebook-state" class="state" role="status" aria-live="polite">
+    @if (analyzing()) {
+      {{ text.analyzing }}
+    } @else if (message(); as m) {
+      {{ m }}
+    }
+  </p>
+
+  @if (drafts().length > 0) {
+    <div class="results">
+      <h2 #resultsHeading tabindex="-1" class="results-title">
+        Borradores de la libreta ({{ drafts().length }})
+      </h2>
+      <p class="hint">Revisa cada gasto y confírmalo. Nada se guarda hasta que lo confirmes.</p>
+      <ul class="list drafts">
+        @for (d of drafts(); track d.lineIndex) {
+          <li>
+            <app-notebook-draft-row
+              [draft]="d"
+              [categories]="expenseCategories()"
+              [today]="today"
+              [currencySymbol]="currencySymbol()"
+              [busy]="savingLine() === d.lineIndex"
+              (confirmed)="confirm(d, $event)"
+              (skipped)="skip(d)"
+            />
+          </li>
+        }
+      </ul>
+    </div>
+  }
+
+  @if (discarded().length > 0) {
+    <div class="discarded">
+      <h3>Líneas descartadas ({{ discarded().length }})</h3>
+      <p class="hint">No tienen un monto válido o un concepto. Puedes registrarlas a mano.</p>
+      <ul class="list">
+        @for (line of discarded(); track $index) {
+          <li>{{ line }}</li>
+        }
+      </ul>
+    </div>
+  }
+</section>

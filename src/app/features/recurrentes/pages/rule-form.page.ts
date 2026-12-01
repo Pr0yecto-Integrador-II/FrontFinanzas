@@ -2,12 +2,14 @@ import { Location } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   computed,
   effect,
   inject,
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -15,14 +17,28 @@ import { Clock } from '../../../core/clock';
 import { formatPlain, parseMoney, MAX_AMOUNT_MINOR } from '../../../core/money';
 import { Frequency, RuleMode, TxType } from '../../../core/models';
 import { SyncService } from '../../../core/sync.service';
+import { VISION_TEXT, visionMessage } from '../../../core/vision/vision-errors';
+import { VisionService } from '../../../core/vision/vision.service';
 import { Dialogs } from '../../../shared/confirm-dialog';
 import { Toast } from '../../../shared/toast.service';
 import { CategoryRepo } from '../../categorias/data/category.repo';
 import { TransactionRepo } from '../../movimientos/data/transaction.repo';
 import { RuleRepo } from '../data/rule.repo';
+import { BillProposal, buildBillProposal } from '../domain/bill';
 import { FREQUENCY_LABEL } from '../domain/recurrence';
 
 type EndKind = 'never' | 'date' | 'count';
+
+const MAX_DESCRIPTION = 100;
+
+/** Textos de HU24: la fecha límite de la factura no es la fecha de inicio de la regla. */
+export const BILL_TEXT = {
+  review: 'Revisa los datos: la fecha límite de la factura no siempre es la de tu pago',
+  frequency: 'La frecuencia quedó en cada mes: cámbiala si tu factura es distinta',
+  dueMissing: 'No encontramos la fecha límite: elige la fecha de inicio',
+  duePast: 'La fecha límite de la factura ya pasó: conservamos la fecha de inicio actual',
+  dueImplausible: 'La fecha límite leída no parece correcta: elige la fecha de inicio',
+} as const;
 
 @Component({
   selector: 'app-rule-form-page',
@@ -35,6 +51,50 @@ type EndKind = 'never' | 'date' | 'count';
           <span class="icon" aria-hidden="true">arrow_back</span>
         </button>
         <h1>{{ id() ? 'Editar recurrente' : 'Nuevo recurrente' }}</h1>
+      </div>
+
+      @if (!id()) {
+        <section class="bill" aria-label="Factura de servicios">
+          <input
+            #billInput
+            type="file"
+            accept="image/*"
+            capture="environment"
+            class="photo-input"
+            tabindex="-1"
+            aria-hidden="true"
+            (change)="onBillPhoto($event)"
+          />
+          <button
+            type="button"
+            class="btn soft"
+            [class.off]="offline()"
+            [disabled]="analyzing()"
+            aria-describedby="bill-state"
+            (click)="billInput.click()"
+          >
+            <span class="icon" aria-hidden="true">photo_camera</span>
+            Foto de la factura
+          </button>
+          <span id="bill-state" class="bill-state" [class.live]="analyzing()" role="status" aria-live="polite">
+            {{ analyzing() ? analyzingText : '' }}
+          </span>
+        </section>
+      }
+      <div class="bill-notes" role="status" aria-live="polite">
+        @if (billNotes().length) {
+          <div class="banner warn">
+            <span class="icon" aria-hidden="true">fact_check</span>
+            <ul>
+              @for (n of billNotes(); track n) {
+                <li>{{ n }}</li>
+              }
+            </ul>
+          </div>
+        }
+        @if (billMessage(); as m) {
+          <p class="bill-msg"><span class="icon" aria-hidden="true">info</span>{{ m }}</p>
+        }
       </div>
 
       @if (id() && existing()) {
@@ -52,7 +112,7 @@ type EndKind = 'never' | 'date' | 'count';
 
         <div class="field">
           <label for="amount">Monto</label>
-          <input id="amount" class="input big num" formControlName="amount" inputmode="decimal" placeholder="0" [class.invalid]="attempted() && !!errors().amount" />
+          <input #amountInput id="amount" class="input big num" formControlName="amount" inputmode="decimal" placeholder="0" [class.invalid]="attempted() && !!errors().amount" />
           @if (attempted() && errors().amount) {
             <span class="error-text">{{ errors().amount }}</span>
           }
@@ -163,6 +223,41 @@ type EndKind = 'never' | 'date' | 'count';
     .banner {
       margin-bottom: 12px;
     }
+    .bill {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .bill-state {
+      color: var(--c-muted);
+      font-size: 0.875rem;
+    }
+    .bill-state.live {
+      color: var(--c-primary);
+      font-weight: 600;
+    }
+    .bill-notes {
+      margin-bottom: 12px;
+    }
+    .bill-notes ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+    .bill-msg {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--c-muted);
+      font-size: 0.875rem;
+    }
+    .bill-msg .icon {
+      font-size: 18px;
+    }
+    .photo-input {
+      display: none;
+    }
     .seg {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -252,6 +347,7 @@ export class RuleFormPage {
   private readonly toast = inject(Toast);
   private readonly dialogs = inject(Dialogs);
   private readonly sync = inject(SyncService);
+  private readonly vision = inject(VisionService);
   private readonly fb = inject(FormBuilder).nonNullable;
 
   protected readonly frequencies = (Object.keys(FREQUENCY_LABEL) as Frequency[]).map((key) => ({
@@ -274,6 +370,13 @@ export class RuleFormPage {
   protected readonly endKind = signal<EndKind>('never');
   protected readonly attempted = signal(false);
   protected readonly saving = signal(false);
+  protected readonly analyzing = signal(false);
+  protected readonly analyzingText = VISION_TEXT.analyzing;
+  protected readonly offline = this.sync.offline;
+  /** Avisos de la última foto de factura (HU24): se muestran hasta que el usuario guarde. */
+  protected readonly billNotes = signal<string[]>([]);
+  protected readonly billMessage = signal<string | null>(null);
+  private readonly amountInput = viewChild<ElementRef<HTMLInputElement>>('amountInput');
   protected readonly existing = signal<Awaited<ReturnType<RuleRepo['get']>> | null>(null);
 
   private readonly amountText = signal('');
@@ -371,6 +474,67 @@ export class RuleFormPage {
       description: t.description ?? '',
       startOn: t.occurredOn,
     });
+  }
+
+  /**
+   * HU24: analiza la foto de una factura y PROPONE los datos de la regla. La foto vive solo en
+   * memoria; el resultado es un borrador: nunca se guarda sin que el usuario presione "Guardar".
+   */
+  protected async onBillPhoto(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = ''; // permite elegir la misma foto otra vez
+    if (!file) return;
+    this.billNotes.set([]);
+    this.billMessage.set(null);
+    if (this.offline()) {
+      // D3-07: sin conexión no se analiza; la entrada manual sigue intacta
+      this.billMessage.set(VISION_TEXT.offline);
+      return;
+    }
+    this.analyzing.set(true);
+    try {
+      const analysis = await this.vision.analyze(file);
+      const proposal = buildBillProposal(analysis, this.cats.active(), this.clock.today());
+      if (proposal.empty) {
+        this.billMessage.set(VISION_TEXT.nothingDetected);
+        return;
+      }
+      this.applyBill(proposal);
+    } catch (e) {
+      // Lo que ya esté en el formulario se conserva para completarlo a mano
+      this.billMessage.set(visionMessage(e));
+    } finally {
+      this.analyzing.set(false);
+    }
+  }
+
+  /** Pre-rellena el formulario con la propuesta; lo que no se detectó queda como estaba. */
+  private applyBill(p: BillProposal): void {
+    this.type.set('expense');
+    const list = this.cats.ofType('expense');
+    const current = this.categoryId();
+    this.categoryId.set(
+      p.categoryId ?? (current && list.some((c) => c.id === current) ? current : null),
+    );
+    const patch: { amount?: string; description?: string; startOn?: string } = {};
+    if (p.amountMinor !== null) patch.amount = formatPlain(p.amountMinor);
+    if (p.merchant) patch.description = p.merchant.slice(0, MAX_DESCRIPTION);
+    // La fecha límite es hoy o futura; si no hay, se conserva la fecha de inicio actual
+    if (p.dueDate) patch.startOn = p.dueDate;
+    this.form.patchValue(patch);
+    // La frecuencia la elige el usuario: mensual por defecto. Con confirmación, porque el
+    // valor de una factura cambia cada periodo.
+    this.frequency.set('monthly');
+    this.mode.set('confirm');
+
+    const notes: string[] = [BILL_TEXT.review, BILL_TEXT.frequency];
+    if (p.dueDateIssue === 'missing') notes.push(BILL_TEXT.dueMissing);
+    else if (p.dueDateIssue === 'past') notes.push(BILL_TEXT.duePast);
+    else if (p.dueDateIssue === 'implausible') notes.push(BILL_TEXT.dueImplausible);
+    this.billNotes.set(notes);
+    if (p.amountMinor === null) this.billMessage.set(VISION_TEXT.noAmount);
+    this.amountInput()?.nativeElement.focus();
   }
 
   protected setType(t: TxType): void {

@@ -1,0 +1,83 @@
+<section class="attachments" aria-labelledby="att-title">
+  <div class="head">
+    <h2 id="att-title">Comprobantes</h2>
+    <span class="count num" aria-label="Fotos adjuntas">{{ counter() }}</span>
+  </div>
+
+  @if (offline()) {
+    <p class="banner warn" role="status">
+      <span class="icon" aria-hidden="true">cloud_off</span>{{ offlineText }}
+    </p>
+  }
+
+  @if (loading() && !items().length) {
+    <p class="muted" role="status">Cargando comprobantes...</p>
+  }
+
+  @if (items().length) {
+    <ul class="grid list">
+      @for (a of items(); track a.id; let i = $index) {
+        <li class="item">
+          <button
+            type="button"
+            class="open"
+            (click)="view(i)"
+            [attr.aria-label]="'Ampliar ' + alt(i).toLowerCase()"
+          >
+            <app-attachment-thumb class="tile" [attachmentId]="a.id" [alt]="alt(i)" />
+          </button>
+          @if (!a.indexed) {
+            <p class="note">
+              <span class="icon" aria-hidden="true">info</span>{{ notIndexedText }}
+            </p>
+          }
+          <button
+            type="button"
+            class="btn text sm del"
+            [disabled]="busy() || offline()"
+            (click)="remove(i)"
+            [attr.aria-label]="'Quitar ' + alt(i).toLowerCase()"
+          >
+            <span class="icon" aria-hidden="true">delete</span> Quitar
+          </button>
+        </li>
+      }
+    </ul>
+  } @else if (!loading() && !offline()) {
+    <p class="muted">Aún no hay fotos adjuntas a este movimiento.</p>
+  }
+
+  <input
+    #fileInput
+    type="file"
+    accept="image/*"
+    class="file-input"
+    tabindex="-1"
+    aria-hidden="true"
+    (change)="onFile($event)"
+  />
+  <button
+    type="button"
+    class="btn soft"
+    [disabled]="!canAdd()"
+    aria-describedby="att-status"
+    (click)="fileInput.click()"
+  >
+    <span class="icon" aria-hidden="true">attach_file</span>
+    Adjuntar comprobante
+  </button>
+  @if (full()) {
+    <p class="muted">Máximo {{ max }} fotos por movimiento. Quita una para adjuntar otra.</p>
+  }
+
+  <p
+    id="att-status"
+    class="status"
+    [class.error]="status()?.kind === 'error'"
+    [class.ok]="status()?.kind === 'ok'"
+    role="status"
+    aria-live="polite"
+  >
+    {{ status()?.text }}
+  </p>
+</section>

@@ -50,6 +50,24 @@ export interface ImageAnalysisResponse {
   caption: string | null;
 }
 
+/** Foto adjunta a un movimiento (MVP 3, HU26). Nunca incluye la imagen ni el texto leído. */
+export interface AttachmentDto {
+  id: string;
+  transaction_id: string;
+  content_type: 'image/jpeg' | 'image/png' | 'image/webp';
+  size_bytes: number;
+  /** `false` = guardada pero no leída: no saldrá en el buscador. */
+  indexed: boolean;
+  has_thumbnail: boolean;
+  created_at: string;
+}
+
+/** Coincidencia del buscador de comprobantes (MVP 3, HU27). */
+export interface AttachmentHit {
+  attachment_id: string;
+  transaction_id: string;
+}
+
 /** Error normalizado de la API. `status` 0 = sin conexión con el servidor. */
 export class ApiError extends Error {
   constructor(
@@ -185,6 +203,81 @@ export class Api {
         this.http.post<ImageAnalysisResponse>(`${this.base}/vision/analyze`, image, {
           headers: { 'Content-Type': image.type || 'image/jpeg' },
         }),
+      ),
+    );
+  }
+
+  /**
+   * HU26: la foto viaja cruda en el cuerpo (sin multipart). `attachmentId` lo genera el cliente:
+   * reintentar con el mismo id es idempotente. El movimiento debe estar sincronizado.
+   */
+  uploadAttachment(
+    transactionId: string,
+    image: Blob,
+    attachmentId: string,
+  ): Promise<AttachmentDto> {
+    return this.call(
+      firstValueFrom(
+        this.http.post<AttachmentDto>(
+          `${this.base}/transactions/${transactionId}/attachments`,
+          image,
+          { headers: { 'Content-Type': image.type, 'X-Attachment-Id': attachmentId } },
+        ),
+      ),
+    );
+  }
+
+  listAttachments(transactionId: string): Promise<AttachmentDto[]> {
+    return this.call(
+      firstValueFrom(
+        this.http.get<AttachmentDto[]>(`${this.base}/transactions/${transactionId}/attachments`),
+      ),
+    );
+  }
+
+  /** El `<img src>` no envía el Bearer: la foto se descarga como blob con el interceptor. */
+  downloadAttachment(attachmentId: string): Promise<Blob> {
+    return this.call(
+      firstValueFrom(
+        this.http.get(`${this.base}/attachments/${attachmentId}`, { responseType: 'blob' }),
+      ),
+    );
+  }
+
+  /** JPEG crudo de hasta 200 KB; reemplaza la miniatura anterior. */
+  uploadAttachmentThumbnail(attachmentId: string, thumbnail: Blob): Promise<AttachmentDto> {
+    return this.call(
+      firstValueFrom(
+        this.http.put<AttachmentDto>(
+          `${this.base}/attachments/${attachmentId}/thumbnail`,
+          thumbnail,
+          { headers: { 'Content-Type': 'image/jpeg' } },
+        ),
+      ),
+    );
+  }
+
+  downloadAttachmentThumbnail(attachmentId: string): Promise<Blob> {
+    return this.call(
+      firstValueFrom(
+        this.http.get(`${this.base}/attachments/${attachmentId}/thumbnail`, {
+          responseType: 'blob',
+        }),
+      ),
+    );
+  }
+
+  deleteAttachment(attachmentId: string): Promise<void> {
+    return this.call(
+      firstValueFrom(this.http.delete<void>(`${this.base}/attachments/${attachmentId}`)),
+    );
+  }
+
+  /** HU27: búsqueda en el servidor por texto leído y etiquetas (más reciente primero, máx. 50). */
+  searchAttachments(q: string): Promise<AttachmentHit[]> {
+    return this.call(
+      firstValueFrom(
+        this.http.get<AttachmentHit[]>(`${this.base}/attachments/search`, { params: { q } }),
       ),
     );
   }

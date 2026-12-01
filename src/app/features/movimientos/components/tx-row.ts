@@ -1,13 +1,15 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { Category, Transaction } from '../../../core/models';
+import { AttachmentThumb } from '../../../shared/attachment-thumb';
 import { CategoryBadge } from '../../../shared/category-badge';
 import { MoneyPipe } from '../../../shared/money.pipe';
+import { receiptHitAlt } from '../domain/attachments';
 
 /** Fila de movimiento (HU11): ícono, descripción, monto con signo e indicadores. */
 @Component({
   selector: 'app-tx-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CategoryBadge, MoneyPipe],
+  imports: [CategoryBadge, MoneyPipe, AttachmentThumb],
   template: `
     <button type="button" class="row" (click)="open.emit(tx())" [attr.aria-label]="aria()">
       <app-category-badge [icon]="category()?.icon ?? 'more_horiz'" [color]="category()?.color ?? '#64748B'" />
@@ -31,6 +33,9 @@ import { MoneyPipe } from '../../../shared/money.pipe';
           }
         </span>
       </span>
+      @if (thumbnailAttachmentId(); as photoId) {
+        <app-attachment-thumb [attachmentId]="photoId" [alt]="thumbAlt()" />
+      }
       <span class="amount num" [class.income]="tx().type === 'income'" [class.expense]="tx().type === 'expense'">
         {{ signed() | money: 'sign' }}
       </span>
@@ -89,11 +94,14 @@ export class TxRow {
   readonly tx = input.required<Transaction>();
   readonly category = input<Category | undefined>();
   readonly open = output<Transaction>();
+  /** Foto del comprobante a mostrar a la izquierda del monto (resultados del buscador, HU27). */
+  readonly thumbnailAttachmentId = input<string | undefined>();
 
   /** Gasto con "−" e ingreso con "+": el color no es la única señal. */
   protected readonly signed = computed(() =>
     this.tx().type === 'income' ? this.tx().amountMinor : -this.tx().amountMinor,
   );
+  protected readonly thumbAlt = computed(() => receiptHitAlt(this.tx(), this.category()?.name));
   protected readonly aria = computed(
     () => `${this.tx().description || this.category()?.name || 'Movimiento'}, abrir detalle`,
   );

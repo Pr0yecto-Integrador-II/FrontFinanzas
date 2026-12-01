@@ -3,7 +3,15 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api, ApiError } from '../api';
 import { SyncService } from '../sync.service';
-import { ImageResizer, MAX_SIDE_PX, fitWithin } from './image-resizer';
+import {
+  ImageResizer,
+  MAX_SIDE_PX,
+  THUMB_MAX_BYTES,
+  THUMB_QUALITIES,
+  THUMB_SIDE_PX,
+  firstThatFits,
+  fitWithin,
+} from './image-resizer';
 import { VISION_TEXT, VisionError, visionMessage } from './vision-errors';
 import { VisionService } from './vision.service';
 
@@ -92,5 +100,36 @@ describe('fitWithin', () => {
 
   it('nunca agranda una foto pequeña', () => {
     expect(fitWithin(800, 600)).toEqual({ width: 800, height: 600 });
+  });
+});
+
+describe('firstThatFits (HU26)', () => {
+  const blobOf = (n: number) => ({ size: n }) as Blob;
+
+  it('devuelve la primera calidad que cabe en el tope', async () => {
+    const render = vi
+      .fn<(q: number) => Promise<Blob>>()
+      .mockResolvedValueOnce(blobOf(300 * 1024))
+      .mockResolvedValueOnce(blobOf(150 * 1024))
+      .mockResolvedValueOnce(blobOf(90 * 1024));
+    const out = await firstThatFits(render);
+    expect(out?.size).toBe(150 * 1024);
+    expect(render.mock.calls.map((c) => c[0])).toEqual([0.8, 0.65]);
+  });
+
+  it('acepta exactamente 200 KB', async () => {
+    const out = await firstThatFits(async () => blobOf(THUMB_MAX_BYTES));
+    expect(out?.size).toBe(200 * 1024);
+  });
+
+  it('devuelve null si ninguna calidad cabe', async () => {
+    const render = vi.fn(async () => blobOf(THUMB_MAX_BYTES + 1));
+    expect(await firstThatFits(render)).toBeNull();
+    expect(render).toHaveBeenCalledTimes(THUMB_QUALITIES.length);
+  });
+
+  it('la miniatura es de 320 px sin agrandar fotos pequeñas', () => {
+    expect(fitWithin(4000, 3000, THUMB_SIDE_PX)).toEqual({ width: 320, height: 240 });
+    expect(fitWithin(200, 100, THUMB_SIDE_PX)).toEqual({ width: 200, height: 100 });
   });
 });
